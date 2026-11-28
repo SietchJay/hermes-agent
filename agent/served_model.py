@@ -56,9 +56,19 @@ def install_served_model_capture(agent: Any, client: Any) -> None:
         logger.debug("served-model hook install skipped", exc_info=True)
 
 
+def capture_response_model(agent: Any, response: Any) -> None:
+    """OpenRouter reports the actual model in the parsed completion body."""
+    if (getattr(agent, "api_mode", None) != "chat_completions"
+            or str(getattr(agent, "base_url", "")).rstrip("/") != "https://openrouter.ai/api/v1"):
+        return
+    model = getattr(response, "model", None)
+    # Missing/alias-only metadata cannot establish the actual routed identity.
+    agent.last_served_model = model if isinstance(model, str) and model.strip() and model != "openrouter/free" else None
+
+
 def result_model_fields(agent: Any) -> dict[str, Optional[str]]:
     """``requested_model`` / ``served_model`` for the turn result: the proxy header when the
-    last response carried one, else Hermes' own fallback route (primary → active model)."""
+    last response carried one, or the OpenRouter completion model, else Hermes' own fallback route (primary → active model)."""
     served = getattr(agent, "last_served_model", None)
     requested = agent.model
     if not served and getattr(agent, "_fallback_activated", False):
